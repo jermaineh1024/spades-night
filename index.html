@@ -15,7 +15,7 @@
   --card:#f7f2e6; --ink:#1b1917; --pip-red:#b4281f;
   --brass:#e3ae45; --brass-ink:#2a1d05;
   --chalk:#ecf2ee; --chalk-dim:#b6cbc2;
-  --pad:#f4eed9; --pad-rule:#c3d1d8; --pad-ink:#22252b; --pad-dim:#596070; --pad-red:#a2382b; --pad-green:#23634f;
+  --pad:#f4eed9; --pad-rule:#c3d1d8; --pad-ink:#22252b; --pad-dim:#596070; --pad-red:#a2382b; --pad-green:#23634f; --pad-hi:#efe2b8;
   --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --body:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --cw:44px;
@@ -68,7 +68,6 @@ fieldset{border:0;margin:0;padding:0}
 details.rules{border-top:1px solid var(--felt-line);padding-top:10px}
 summary{cursor:pointer;font-weight:600}
 .rules ul{margin:8px 0 0;padding-left:18px;color:var(--chalk);display:flex;flex-direction:column;gap:4px;font-size:.9rem}
-#sendBox{display:flex;flex-direction:column;gap:6px}
 textarea{width:100%;min-height:70px;background:var(--card);color:var(--ink);border:0;border-radius:8px;padding:8px;font-size:.78rem;font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 
 /* table */
@@ -192,6 +191,34 @@ body{font-size:16px}
 .gaterow{display:flex;gap:8px;margin-top:2px}
 .gate input{flex:1;min-width:0;background:#fffdf4;border:1px solid var(--pad-rule);border-radius:8px;padding:11px 12px;font-size:1.15rem;letter-spacing:.3em;color:var(--pad-ink)}
 .gate .err{color:var(--pad-red)}
+.gate input{letter-spacing:.06em}
+.gate button:disabled{opacity:.55;cursor:default}
+.danger h3{color:var(--pad-red)}
+/* leaderboard */
+.leaders{gap:12px}
+#board{display:flex;flex-direction:column;gap:12px}
+#board .boardfoot{justify-content:flex-start}
+.podium{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.leadcard{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:3px;align-items:center;border-radius:14px;padding:14px 16px;background:var(--felt);border:1px solid var(--felt-line);min-width:0}
+.leadcard .rk{grid-row:1 / span 3;font-family:var(--display);font-weight:800;font-size:2.6rem;line-height:1;color:var(--brass);font-variant-numeric:tabular-nums}
+.leadcard .nm{font-family:var(--display);font-weight:800;font-size:1.15rem;line-height:1.15;overflow-wrap:anywhere}
+.leadcard .ln{font-size:.92rem;color:var(--chalk)}
+.leadcard .ln2{font-size:.875rem;color:var(--chalk-dim)}
+.leadcard.first,.leadcard.wide{grid-column:1 / -1}
+.leadcard.first{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);padding:18px}
+.leadcard.first .rk{font-size:4.6rem;color:var(--brass-ink)}
+.leadcard.first .nm{font-size:1.7rem}
+.leadcard.first .ln{color:var(--brass-ink);font-weight:700;font-size:1rem}
+.leadcard.first .ln2{color:var(--brass-ink)}
+.youtag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font-family:var(--body);font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--chalk);color:var(--felt-deep);vertical-align:middle;line-height:1.3}
+table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.95rem}
+.stand th,.stand td{padding:9px 6px;border-bottom:1px solid var(--pad-rule);text-align:right;white-space:nowrap}
+.stand th{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--pad-dim);font-weight:600}
+.stand td:nth-child(2),.stand th:nth-child(2){text-align:left;white-space:normal;overflow-wrap:anywhere;font-weight:600}
+.stand td:first-child,.stand th:first-child{text-align:left;color:var(--pad-dim);padding-left:8px}
+.stand tr.me td{background:var(--pad-hi)}
+.stand tr:last-child td{border-bottom:0}
+.boardfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -200,7 +227,8 @@ body{font-size:16px}
     <div class="brand">Kitchen Table Spades<span aria-hidden="true">&#9824;&#xFE0E;</span></div>
     <nav class="tabs" id="tabs" aria-label="Views" hidden>
       <button class="tab on" id="tabTable" type="button">Table</button>
-      <button class="tab" id="tabScout" type="button">Scouting</button>
+      <button class="tab" id="tabLeaders" type="button">Leaders</button>
+      <button class="tab" id="tabScout" type="button">Host</button>
     </nav>
     <button class="ghost" id="leave" type="button" hidden>Leave table</button>
   </header>
@@ -222,16 +250,11 @@ body{font-size:16px}
             <label><input type="radio" name="target" id="t500" value="500" checked><span>500</span></label>
           </div>
         </fieldset>
-        <p class="note">This table keeps a record of how you play: your bids, your cards and how long you take on each one. The host uses it to study the game. Add a last initial only if someone else here shares your first name.</p>
+        <p class="note">This table keeps a record of how you play: your bids, your cards and how long you take on each one. It is saved for the host, and your name and results go on the leaderboard. Add a last initial only if someone else here shares your first name.</p>
         <p class="err" id="joinErr" role="alert" hidden></p>
         <button class="primary" type="submit">Sit down</button>
       </form>
       <button class="secondary" id="resume" type="button" hidden></button>
-      <div id="sendBox" hidden>
-        <button class="secondary" id="sendBtn" type="button">Copy my games for the host</button>
-        <p class="note" id="sendMsg"></p>
-        <textarea id="sendTxt" readonly hidden aria-label="Your games as a code"></textarea>
-      </div>
       <details class="rules">
         <summary>House rules at this table</summary>
         <ul>
@@ -254,18 +277,16 @@ body{font-size:16px}
     <div class="hand" id="hand"></div>
   </section>
 
+  <section class="view leaders" id="leaders" hidden>
+    <div class="scouthead"><h2>Leaderboard</h2><p>Every hand counts toward your line. Close out a game to get a record.</p></div>
+    <div id="board"></div>
+  </section>
+
   <section class="view scout" id="scout" hidden>
-    <div class="scouthead"><h2>Scouting book</h2><p id="bookNote">Host view. Players at the table never see this.</p></div>
-    <form class="gate sheet" id="gate" hidden><h3 id="gateTitle">Lock the scouting book</h3><p class="dim" id="gateMsg"></p><div class="gaterow"><input type="password" id="gatePin" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Host code" placeholder="4-digit code"><button class="primary" id="gateBtn" type="submit">Set my code</button></div><p class="err" id="gateErr" hidden></p></form>
+    <div class="scouthead" id="scoutHead" hidden><h2>Scouting book</h2><p id="bookNote"></p></div>
+    <form class="gate sheet" id="gate" hidden><h3 id="gateTitle">Host view</h3><p class="dim" id="gateMsg"></p><div class="gaterow"><input type="password" id="gatePin" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" aria-label="Host code" placeholder="Host code"><button class="primary" id="gateBtn" type="submit">Open the book</button></div><p class="err" id="gateErr" role="alert" hidden></p></form>
     <div class="who" id="who"></div>
     <div id="report"></div>
-    <details class="sheet import" id="importBox">
-      <summary>Bring in games someone sent you</summary>
-      <label for="impTxt">Paste the code they copied from their phone</label>
-      <textarea id="impTxt" placeholder="SPD1..."></textarea>
-      <div class="row"><button class="primary" id="impBtn" type="button">Add to the book</button></div>
-      <p class="dim" id="impMsg" role="status"></p>
-    </details>
   </section>
 </div>
 
@@ -561,7 +582,7 @@ const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}
 const sortHand=h=>h.slice().sort((a,b)=>"SHCD".indexOf(su(a))-"SHCD".indexOf(su(b))||rv(b)-rv(a));
 const cardHTML=(c,cl="",tag="button")=>`<${tag} class="card${su(c)==="H"||su(c)==="D"?" red":""}${cl?" "+cl:""}"${tag==="button"?` type="button" data-c="${c}"`:""} aria-label="${RANKNAME[c[0]]||c[0]} of ${SUITNAME[su(c)]}"><b>${c[0]==="T"?"10":c[0]}</b><i>${SYM[su(c)]}</i></${tag}>`;
 
-let G=null,H=null,epoch=0,owner=false,db=null,metaReady=false,writeQ=Promise.resolve(),saveNote="";
+let G=null,H=null,epoch=0,owner=false,hostCode="",saveNote="";
 let waiting=false,t0=0,hid=false;
 const later=(fn,ms)=>{const e=epoch;setTimeout(()=>{if(e===epoch)fn()},ms)};
 const say=m=>{if(H)H.msg=m};
@@ -587,23 +608,27 @@ function cleanRec(o){try{
   replay(r);return r}catch(e){return null}}
 function pushLocal(rec){const a=LS.get("spd.hands",[]);if(!a.some(x=>x&&recId(x)===recId(rec)))a.push(rec);LS.set("spd.hands",a.slice(-300))}
 function markSynced(ids){const s=LS.get("spd.synced",[]);for(const id of ids)if(!s.includes(id))s.push(id);LS.set("spd.synced",s.slice(-600))}
-const queue=fn=>(writeQ=writeQ.then(fn,fn));
-async function touchPlayers(list){const ref=db.doc("meta/players");
-  if(!metaReady){const s=await ref.get();if(!s.exists)await ref.set({players:{}});metaReady=true}
-  const o={};for(const x of list)o[x.p]={n:x.n,last:x.ts};await ref.update({players:o})}
-async function writeRecs(recs){for(const r of recs)await db.collection("hands").doc(recId(r)).set(r);
-  const latest={};for(const r of recs)if(!latest[r.p]||latest[r.p].ts<r.ts)latest[r.p]=r;
-  await touchPlayers(Object.values(latest));markSynced(recs.map(recId))}
-function saveRec(rec){pushLocal(rec);
-  if(!(db&&owner)){saveNote="Kept on this device";return}
-  saveNote="Saving...";
-  queue(()=>writeRecs([rec]).then(()=>{saveNote="Saved to the book"},()=>{saveNote="Kept on this device"}).then(renderStrip))}
-function syncLocal(){const done=LS.get("spd.synced",[]),todo=localRecs().filter(r=>!done.includes(recId(r)));
-  if(todo.length)queue(()=>writeRecs(todo).catch(()=>{}))}
+/* ---------- the shared book: every finished hand is sent to one place ---------- */
+const API="https://spades-night.jermaineh891.workers.dev";
+async function api(path,opt){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
+  try{const r=await fetch(API+path,Object.assign({signal:ctl.signal},opt||{}));let j=null;try{j=await r.json()}catch(e){}return{ok:r.ok,status:r.status,j}}
+  catch(e){return{ok:false,status:0,j:null}}finally{clearTimeout(t)}}
+const post=(path,body,headers)=>api(path,{method:"POST",headers:Object.assign({"Content-Type":"application/json"},headers||{}),body:JSON.stringify(body)});
+/* Hands stay on the phone until the server says it has them, so a dead connection loses nothing and a retry saves nothing twice. */
+let syncP=null,syncAgain=false;
+function syncUp(){if(syncP){syncAgain=true;return syncP}
+  syncP=(async()=>{let ok=true;
+    do{syncAgain=false;const done=LS.get("spd.synced",[]),todo=localRecs().filter(r=>!done.includes(recId(r)));
+      for(let i=0;i<todo.length&&ok;i+=20){const r=await post("/hands",{recs:todo.slice(i,i+20)});
+        if(r.ok&&r.j&&Array.isArray(r.j.done))markSynced(r.j.done.filter(x=>typeof x==="string"));else ok=false}
+    }while(syncAgain&&ok);return ok})();
+  syncP.then(()=>{syncP=null},()=>{syncP=null});return syncP}
+function saveRec(rec){pushLocal(rec);saveNote="Saving...";
+  syncUp().then(ok=>{saveNote=ok?"Saved":"Saved on this phone for now";renderStrip()})}
 
 /* ---------- the game ---------- */
-function show(view){for(const v of["join","table","scout"])$(v).hidden=v!==view;
-  $("tabTable").classList.toggle("on",view!=="scout");$("tabScout").classList.toggle("on",view==="scout");
+function show(view){for(const v of["join","table","leaders","scout"])$(v).hidden=v!==view;
+  $("tabTable").classList.toggle("on",view==="join"||view==="table");$("tabLeaders").classList.toggle("on",view==="leaders");$("tabScout").classList.toggle("on",view==="scout");
   $("leave").hidden=view!=="table"}
 function sitDown(name,target){G={n:name,p:nameKey(name),id:Math.random().toString(36).slice(2,10).padEnd(8,"0"),tg:target,sc:[0,0],bags:[0,0],d:Math.floor(Math.random()*4),deck:null,h:0};
   LS.set("spd.last",{n:name,tg:target});epoch++;show("table");startHand()}
@@ -668,13 +693,13 @@ function sheetHTML(){const r=H.res,sg=n=>(n>0?"+":n<0?"−":"")+Math.abs(n),row=
     if(r[t].penalty)notes+=`<li>${t?"They":"We"} hit ten bags: −100</li>`}
   const title=H.over?(G.sc[0]>G.sc[1]?"You and your partner take the game.":"They take the game."):`Hand ${G.h}`;
   const tied=!H.over&&G.sc[0]===G.sc[1]&&G.sc[0]>=G.tg?"<p class=\"dim\">Tied past the target. One more hand settles it.</p>":"";
-  const btns=H.over?`<button class="primary" id="again" type="button">Run it back</button><button class="secondary" id="nextPlayer" type="button">Seat the next player</button>${owner?"":'<button class="secondary" id="copyGame" type="button">Copy my games for the host</button>'}`
+  const btns=H.over?`<button class="primary" id="again" type="button">Run it back</button><button class="secondary" id="nextPlayer" type="button">Seat the next player</button><button class="secondary" id="seeBoard" type="button">See the leaderboard</button>`
     :'<button class="primary" id="nextHand" type="button">Deal the next hand</button>';
   return`<div class="sheet over" role="dialog" aria-label="Score sheet"><h2>${title}</h2>
     <table class="pad"><thead><tr><th></th><th scope="col">We</th><th scope="col">They</th></tr></thead><tbody>
     ${row("Bid",r[0].bid,r[1].bid)}${row("Books",r[0].got,r[1].got)}${row("This hand",sg(r[0].pts),sg(r[1].pts))}${row("Bags",G.bags[0],G.bags[1])}${row("Score",pts(G.sc[0]),pts(G.sc[1]),"total")}
     </tbody></table>${notes?`<ul>${notes}</ul>`:""}${tied}
-    <div class="row">${btns}</div><p class="dim" id="copyMsg" role="status"></p>
+    <div class="row">${btns}</div>
     <p class="dim">${SEAT[H.dealer]} dealt this hand after ${plural(H.sh[0],"riffle")} and a cut ${H.sh[1]} cards deep. ${H.over?"":SEAT[G.d]+(G.d===0?" deal":" deals")+" next."}</p></div>`}
 
 /* ---------- taps ---------- */
@@ -689,7 +714,7 @@ $("felt").addEventListener("click",e=>{const id=e.target.id;
   if(id==="nextHand"){epoch++;startHand()}
   else if(id==="again"){sitDown(G.n,G.tg)}
   else if(id==="nextPlayer"){leave()}
-  else if(id==="copyGame"){copyGames($("copyMsg"),null)}});
+  else if(id==="seeBoard"){openLeaders()}});
 function leave(){epoch++;waiting=false;G=null;H=null;show("join");refreshJoin()}
 $("leave").addEventListener("click",leave);
 $("sitForm").addEventListener("submit",e=>{e.preventDefault();
@@ -703,58 +728,43 @@ $("resume").addEventListener("click",()=>{const g=LS.get("spd.game",null);if(!g|
   epoch++;show("table");startHand()});
 function refreshJoin(){const g=LS.get("spd.game",null),b=$("resume");
   if(g&&cleanName(g.n)&&Array.isArray(g.sc)){b.hidden=false;b.textContent=`Pick up ${cleanName(g.n)}'s game: we ${pts(+g.sc[0]||0)}, they ${pts(+g.sc[1]||0)}`}else b.hidden=true;
-  const last=LS.get("spd.last",null);if(last&&last.tg===250)$("t250").checked=true;
-  $("sendBox").hidden=owner||!localRecs().length}
+  const last=LS.get("spd.last",null);if(last&&last.tg===250)$("t250").checked=true;}
 
-/* ---------- sending games to the host from someone else's phone ---------- */
-function encode(recs){const bytes=new TextEncoder().encode(JSON.stringify(recs));let s="";for(const x of bytes)s+=String.fromCharCode(x);
-  return"SPD1."+btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
-function decode(code){const m=String(code).replace(/\s+/g,"").match(/SPD1\.([A-Za-z0-9_-]+)/);if(!m)return null;
-  try{const bin=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")),bytes=Uint8Array.from(bin,ch=>ch.charCodeAt(0));
-    const a=JSON.parse(new TextDecoder().decode(bytes));return Array.isArray(a)?a.slice(0,400).map(cleanRec).filter(Boolean):null}catch(e){return null}}
-function copyGames(msgEl,boxEl){const all=localRecs();if(!all.length){msgEl.textContent="No finished hands on this device yet.";return}
-  const sent=LS.get("spd.sent",[]),fresh=all.filter(r=>!sent.includes(recId(r))),pick=(fresh.length?fresh:all).slice(-40),code=encode(pick);
-  const done=()=>{LS.set("spd.sent",sent.concat(pick.map(recId)).slice(-600));msgEl.textContent=`Copied ${plural(pick.length,"hand")}. Paste it into a text to the host.`};
-  const manual=()=>{if(boxEl){boxEl.hidden=false;boxEl.value=code;boxEl.focus();boxEl.select();msgEl.textContent="Copying is blocked here. Select all of this and copy it, then text it to the host."}
-    else{show("join");refreshJoin();$("sendTxt").hidden=false;$("sendTxt").value=code;$("sendTxt").focus();$("sendTxt").select();$("sendMsg").textContent="Copying is blocked here. Select all of this and copy it, then text it to the host."}};
-  try{navigator.clipboard.writeText(code).then(done,manual)}catch(e){manual()}}
-$("sendBtn").addEventListener("click",()=>copyGames($("sendMsg"),$("sendTxt")));
-
-/* ---------- the scouting book (host only) ---------- */
-const book={players:{},loaded:false,sel:null};
-const withTimeout=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error("timeout")),10000))]);
-async function openBook(){show("scout");
-  for(const r of localRecs())if(!book.players[r.p]||book.players[r.p].last<r.ts)book.players[r.p]={n:r.n,last:r.ts};
-  renderWho();
-  if(db&&owner&&!book.loaded){try{const s=await withTimeout(db.doc("meta/players").get()),d=s.exists?s.data():null;
-      if(d&&d.players&&typeof d.players==="object")for(const[k,v]of Object.entries(d.players)){
-        if(!/^[a-z0-9-]{1,30}$/.test(k)||!v)continue;const last=Number(v.last)||0;
-        if(!book.players[k]||book.players[k].last<last)book.players[k]={n:cleanName(v.n)||k,last}}
-      book.loaded=true;$("bookNote").textContent="Only you can open this. Players at the table never see it."}
-    catch(e){$("bookNote").textContent="The shared book can't be reached right now. Showing games played on this device."}}
-  else if(!db)$("bookNote").textContent="Showing games played on this device.";
+/* ---------- the scouting book (host only; the server checks the host code on every read) ---------- */
+const book={players:{},sel:null};
+const hostHead=()=>({"X-Host-Code":hostCode});
+const cantReach='<div class="empty"><strong>The book can\'t be reached right now.</strong>Check your connection, then tap Host again.</div>';
+function lockOut(status){owner=false;hostCode="";gateShow(status===429?"Too many wrong tries. Wait 15 minutes, then try again.":"That code doesn't match.")}
+async function openBook(){$("gate").hidden=true;$("scoutHead").hidden=false;$("who").hidden=false;$("report").hidden=false;
+  $("bookNote").textContent="Host view. Every hand played on any phone lands here.";
+  $("report").innerHTML='<p class="wait">Opening the book...</p>';
+  const r=await api("/host/players",{headers:hostHead()});
+  if(r.status===401||r.status===429)return lockOut(r.status);
+  if(!r.ok||!r.j||!Array.isArray(r.j.players)){$("report").innerHTML=cantReach;return}
+  book.players={};
+  for(const x of r.j.players){if(!x||typeof x.p!=="string"||!/^[a-z0-9-]{1,30}$/.test(x.p))continue;book.players[x.p]={n:cleanName(x.n)||x.p,last:Number(x.last)||0}}
   const keys=Object.keys(book.players);renderWho();
-  if(!keys.length){$("report").innerHTML='<div class="empty"><strong>Nobody is in the book yet.</strong>Every finished hand lands here under the name they sat down with. Hand someone this phone and let them play, or bring in games they sent you.</div>';return}
+  if(!keys.length){$("report").innerHTML='<div class="empty"><strong>Nobody is in the book yet.</strong>Every finished hand lands here under the name they sat down with, from any phone.</div>';return}
   loadPlayer(book.sel&&book.players[book.sel]?book.sel:keys.sort((a,b)=>book.players[b].last-book.players[a].last)[0])}
 function renderWho(){const keys=Object.keys(book.players).sort((a,b)=>book.players[b].last-book.players[a].last);
   $("who").innerHTML=keys.map(k=>`<button type="button" class="chip${k===book.sel?" on":""}" data-k="${esc(k)}">${esc(book.players[k].n)}</button>`).join("")}
 $("who").addEventListener("click",e=>{const el=e.target.closest("[data-k]");if(el&&book.players[el.dataset.k])loadPlayer(el.dataset.k)});
 async function loadPlayer(key){book.sel=key;renderWho();$("report").innerHTML='<p class="wait">Reading the book...</p>';
-  const map=new Map(localRecs().filter(r=>r.p===key).map(r=>[recId(r),r]));
-  if(db&&owner){try{const q=await withTimeout(db.collection("hands").where("p","==",key).limit(1000).get());
-      for(const d of q.docs){const r=cleanRec(d.data());if(r&&r.p===key)map.set(recId(r),r)}}
-    catch(e){$("bookNote").textContent="The shared book can't be reached right now. Showing games played on this device."}}
-  if(book.sel!==key)return;
-  $("report").innerHTML=reportHTML(book.players[key].n,analyze([...map.values()]))}
-$("impBtn").addEventListener("click",async()=>{const msg=$("impMsg"),recs=decode($("impTxt").value);
-  if(!recs||!recs.length){msg.textContent="That doesn't look like a game code. It should start with SPD1 and come straight from the copy button.";return}
-  const names=[...new Set(recs.map(r=>r.n))].join(", ");msg.textContent="Adding...";
-  for(const r of recs)pushLocal(r);
-  if(db&&owner){try{await queue(()=>writeRecs(recs))}catch(e){}
-    const ok=LS.get("spd.synced",[]),saved=recs.every(r=>ok.includes(recId(r)));
-    msg.textContent=saved?`Added ${plural(recs.length,"hand")} for ${names}.`:`Added ${plural(recs.length,"hand")} for ${names} on this device. The shared book couldn't be reached, so they will be saved there next time you open the page.`}
-  else msg.textContent=`Added ${plural(recs.length,"hand")} for ${names} on this device.`;
-  $("impTxt").value="";book.sel=recs[recs.length-1].p;openBook()});
+  const r=await post("/host/hands",{p:key},hostHead());
+  if(book.sel!==key||!owner)return;
+  if(r.status===401||r.status===429)return lockOut(r.status);
+  if(!r.ok||!r.j||!Array.isArray(r.j.recs)){$("report").innerHTML=cantReach;return}
+  const map=new Map();for(const o of r.j.recs){const rec=cleanRec(o);if(rec&&rec.p===key)map.set(recId(rec),rec)}
+  const name=book.players[key].n;
+  $("report").innerHTML=reportHTML(name,analyze([...map.values()]))+`<div class="sheet danger"><h3>Remove ${esc(name)}</h3><p class="dim">Takes their hands out of the book and their name off the leaderboard. It can't be undone.</p><div class="row"><button class="secondary" id="rmAsk" type="button">Remove from the book</button><button class="primary" id="rmYes" type="button" hidden>Yes, remove ${esc(name)}</button><button class="secondary" id="rmNo" type="button" hidden>Keep</button></div><p class="dim" id="rmMsg" role="status"></p></div>`}
+$("report").addEventListener("click",async e=>{const id=e.target.id;
+  if(id==="rmAsk"||id==="rmNo"){const ask=id==="rmAsk";$("rmAsk").hidden=ask;$("rmYes").hidden=!ask;$("rmNo").hidden=!ask;return}
+  if(id!=="rmYes"||!book.sel)return;
+  const key=book.sel;$("rmMsg").textContent="Removing...";
+  const r=await post("/host/remove",{p:key},hostHead());
+  if(r.status===401||r.status===429)return lockOut(r.status);
+  if(!r.ok){$("rmMsg").textContent="Couldn't remove them. Check your connection and try again.";return}
+  LS.set("spd.hands",LS.get("spd.hands",[]).filter(x=>!x||x.p!==key));book.sel=null;openBook()});
 
 const pct=(a,b)=>b?Math.round(a/b*100)+"%":"n/a",sec=ms=>ms===null?"n/a":(ms/1000).toFixed(1)+"s",f1=x=>x===null?"n/a":x.toFixed(1);
 const num=(v,l)=>`<div class="num"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
@@ -792,23 +802,51 @@ function reportHTML(name,S){
   <div class="sheet"><h3>Last hands</h3><div class="hands">${S.recent.map(h=>`<div><span>${suits(h.hand)}</span><span>${h.bid===0?"nil":"bid "+h.bid}, took ${h.got}</span></div>`).join("")}</div></div>
   </div>`}
 
-/* ---------- host gate (no server: the book is locked to a code on this device) ---------- */
-const HOSTPIN={key:"spd.pin",has(){return !!LS.get(this.key,null)},hash(s){let h=5381;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))>>>0;return h>>>0},set(p){LS.set(this.key,this.hash(p))},ok(p){return LS.get(this.key,null)===this.hash(p)}};
-function gateShow(){const has=HOSTPIN.has();$("who").hidden=true;$("report").hidden=true;$("importBox").hidden=true;$("gate").hidden=false;
-  $("gateTitle").textContent=has?"Host view":"Lock the scouting book";
-  $("gateMsg").textContent=has?"Enter your host code to open the book on this device.":"Pick a 4-to-8-digit code so only you can open the scouting book on this device.";
-  $("gateBtn").textContent=has?"Open the book":"Set my code";$("gatePin").value="";$("gateErr").hidden=true;try{$("gatePin").focus()}catch(e){}}
-function openScoutUnlocked(){$("gate").hidden=true;$("who").hidden=false;$("report").hidden=false;$("importBox").hidden=false;openBook()}
-function scoutTab(){show("scout");if(owner)openScoutUnlocked();else gateShow()}
+/* ---------- host gate: the server checks the code; the phone never stores it ---------- */
+let gateClaimed=false;
+function gateText(){$("gateTitle").textContent=gateClaimed?"Host view":"Set the host code";
+  $("gateMsg").textContent=gateClaimed?"Enter the host code to open the scouting book.":"Pick a host code, 6 characters or more. Anyone who has it can open the scouting book from any phone, so keep it to yourself.";
+  $("gateBtn").textContent=gateClaimed?"Open the book":"Set my code"}
+function gateShow(msg){show("scout");$("scoutHead").hidden=true;$("who").hidden=true;$("report").hidden=true;$("gate").hidden=false;
+  const err=$("gateErr");err.hidden=!msg;err.textContent=msg||"";
+  $("gateTitle").textContent="Host view";$("gateMsg").textContent="Checking the book...";$("gateBtn").disabled=true;$("gatePin").value="";
+  api("/host").then(r=>{if(!r.ok||!r.j){$("gateMsg").textContent="The book can't be reached right now. Check your connection, then tap Host again.";return}
+    gateClaimed=!!r.j.claimed;gateText();$("gateBtn").disabled=false})}
+function scoutTab(){show("scout");if(owner&&hostCode)openBook();else gateShow()}
+$("gate").addEventListener("submit",async e=>{e.preventDefault();const code=$("gatePin").value,err=$("gateErr");
+  if(code.length<6||code.length>32){err.textContent="Use 6 to 32 characters.";err.hidden=false;return}
+  err.hidden=true;$("gateBtn").disabled=true;
+  if(!gateClaimed){const r=await post("/host/claim",{code});
+    if(r.status===409){gateClaimed=true;gateText();$("gateBtn").disabled=false;$("gatePin").value="";err.textContent="A host code is already set. Enter it to open the book.";err.hidden=false;return}
+    if(!r.ok){$("gateBtn").disabled=false;err.textContent="Couldn't set the code. Check your connection and try again.";err.hidden=false;return}}
+  hostCode=code;owner=true;$("gatePin").value="";openBook()});
+
+/* ---------- leaderboard ---------- */
+function boardHTML(rows){const last=LS.get("spd.last",null),me=G?G.p:(last&&cleanName(last.n)?nameKey(cleanName(last.n)):"");
+  const num=v=>Number.isFinite(+v)?Math.max(0,Math.round(+v)):0;
+  const list=rows.slice(0,100).filter(x=>x&&typeof x==="object").map(x=>({p:typeof x.p==="string"?x.p:"",n:cleanName(x.n)||"Player",hands:num(x.hands),bids:num(x.bids),made:num(x.made),nilsok:num(x.nilsok),games:num(x.games),wins:num(x.wins)}));
+  if(!list.length)return '<div class="empty"><strong>Nobody is on the board yet.</strong>Finish a hand and your name goes up. Win a game and you climb.</div>';
+  const losses=x=>Math.max(0,x.games-x.wins),bidp=x=>x.bids?Math.round(x.made/x.bids*100)+"%":"n/a";
+  const record=x=>x.games?`${plural(x.wins,"win")}, ${losses(x)} ${losses(x)===1?"loss":"losses"}`:"No finished game yet";
+  const you=x=>x.p&&x.p===me?'<span class="youtag">you</span>':"";
+  const card=(x,i)=>`<div class="leadcard${i===0?" first":list.length===2?" wide":""}"><span class="rk">${i+1}</span><span class="nm">${esc(x.n)}${you(x)}</span><span class="ln">${record(x)}</span><span class="ln2">Made ${bidp(x)} of bids over ${plural(x.hands,"hand")}${x.nilsok?", "+plural(x.nilsok,"nil"):""}</span></div>`;
+  const row=(x,i)=>`<tr${x.p&&x.p===me?' class="me"':""}><td>${i+1}</td><td>${esc(x.n)}</td><td>${x.wins}</td><td>${losses(x)}</td><td>${bidp(x)}</td><td>${x.hands}</td></tr>`;
+  return `<div class="podium">${list.slice(0,3).map(card).join("")}</div>
+    <div class="sheet"><h3>Standings</h3><div class="tscroll"><table class="stand"><thead><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Bids made</th><th>Hands</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>
+    <p class="dim">Wins rank first, then win rate, then bids made.</p></div>
+    <div class="boardfoot"><button class="secondary" id="boardAgain" type="button">Refresh</button></div>`}
+async function openLeaders(){show("leaders");const box=$("board");box.innerHTML='<p class="wait">Pulling up the board...</p>';
+  const r=await api("/leaderboard");
+  if(!r.ok||!r.j||!Array.isArray(r.j.players)){box.innerHTML='<div class="empty"><strong>The board can\'t be reached right now.</strong>Check your connection and try again.</div><div class="boardfoot"><button class="secondary" id="boardAgain" type="button">Try again</button></div>';return}
+  box.innerHTML=boardHTML(r.j.players)}
+
 /* ---------- start ---------- */
 $("tabs").hidden=false;
 $("tabTable").addEventListener("click",()=>{show(G&&H?"table":"join");if(!G)refreshJoin()});
+$("tabLeaders").addEventListener("click",()=>openLeaders());
 $("tabScout").addEventListener("click",scoutTab);
-$("gate").addEventListener("submit",e=>{e.preventDefault();const p=$("gatePin").value.trim(),err=$("gateErr");
-  if(!/^[0-9]{4,8}$/.test(p)){err.textContent="Use 4 to 8 digits.";err.hidden=false;return}
-  if(HOSTPIN.has()){if(!HOSTPIN.ok(p)){err.textContent="That code does not match this device.";err.hidden=false;return}}else HOSTPIN.set(p);
-  owner=true;openScoutUnlocked()});
-refreshJoin();
+$("board").addEventListener("click",e=>{if(e.target.id==="boardAgain")openLeaders()});
+refreshJoin();syncUp();
 })();
 </script>
 </body>
