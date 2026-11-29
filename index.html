@@ -101,6 +101,13 @@ textarea{width:100%;min-height:70px;background:var(--card);color:var(--ink);bord
 .card i{font-style:normal;font-size:1.12rem;font-family:"Segoe UI Symbol","Apple Symbols","Noto Sans Symbols2",var(--body)}
 .card.red{color:var(--pip-red)}
 .card.dim{opacity:.42}
+.card.joker{background:var(--ink);color:var(--brass)}
+.card.joker b{font-size:.95rem;letter-spacing:0}
+.card.back{background-color:var(--rail);border:2px solid var(--rail-edge);background-image:repeating-linear-gradient(45deg,transparent 0 6px,rgba(227,174,69,.2) 6px 7px),repeating-linear-gradient(-45deg,transparent 0 6px,rgba(227,174,69,.2) 6px 7px)}
+.blindrow{display:flex;gap:8px;flex-wrap:wrap}
+.blindrow button{flex:1 1 220px}
+.strip{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:flex-end}
+.strip .meta{margin-left:auto;white-space:nowrap}
 .card.in{animation:drop .22s ease-out}
 .card.shake{animation:shake .25s}
 @keyframes drop{from{transform:translateY(-8px) scale(1.06);opacity:.4}to{transform:none;opacity:1}}
@@ -258,10 +265,13 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
       <details class="rules">
         <summary>House rules at this table</summary>
         <ul>
-          <li>Ace high, no jokers, 13 cards each. The deal passes to the left every hand.</li>
+          <li>Both jokers play. The Big Joker is the top spade, the Little Joker is next, then the ace of spades on down.</li>
+          <li>The 2 of hearts and 2 of diamonds are out of the deck, so it is still 13 cards each. The deal passes to the left every hand.</li>
           <li>Bid 1 to 13, or nil. Nil is worth 100 if you take no books and costs 100 if you take one.</li>
+          <li>Blind nil: when your side is down 100 or more, you can bid nil before you look at your cards. It is worth 200 and costs 200.</li>
           <li>Follow suit if you can. Spades can't be led until one has been cut in, unless spades are all you hold.</li>
           <li>Make your side's bid: 10 a book, plus 1 for each extra. Miss it: lose 10 for every book you bid.</li>
+          <li>10 for 200: when you and your partner bid 10 between you, making it pays 200 and missing it costs 200.</li>
           <li>Extras are bags. Ten bags costs your side 100.</li>
           <li>The deck is picked up book by book, riffled and cut between hands, the way a real one is.</li>
         </ul>
@@ -293,11 +303,13 @@ table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-num
 <script id="engine">
 "use strict";
 /* ---------- cards, shuffle, rules ---------- */
-const RANKS="23456789TJQKA",SUITS="CDHS";
+const RANKS="23456789TJQKAXZ",SUITS="CDHS";
+/* X is the Little Joker and Z the Big Joker. Both are spades and outrank the ace. The 2 of hearts and 2 of diamonds are out, so the deck is still 52. */
+const DECK=(()=>{const d=[];for(const s of SUITS)for(const r of"23456789TJQKA")if(!(r==="2"&&(s==="H"||s==="D")))d.push(r+s);d.push("XS","ZS");return d})(),INDECK=new Set(DECK);
 const rv=c=>RANKS.indexOf(c[0]),su=c=>c[1];
 const asc=a=>a.slice().sort((x,y)=>rv(x)-rv(y)||SUITS.indexOf(su(x))-SUITS.indexOf(su(y)));
 const lo=a=>asc(a)[0],hi=a=>{const s=asc(a);return s[s.length-1]};
-function freshDeck(){const d=[];for(const s of SUITS)for(const r of RANKS)d.push(r+s);return d}
+function freshDeck(){return DECK.slice()}
 function fisherYates(d,rnd){d=d.slice();for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
 /* One riffle, Gilbert-Shannon-Reeds: cut near the middle, then cards drop from each half in proportion to its size. */
 function riffle(d,rnd){let cut=0;for(let i=0;i<d.length;i++)if(rnd()<.5)cut++;
@@ -318,29 +330,31 @@ function trickWinner(tr){let best=tr[0];
   for(let i=1;i<tr.length;i++){const a=tr[i].c,b=best.c;
     if(su(a)===su(b)){if(rv(a)>rv(b))best=tr[i]}else if(su(a)==="S")best=tr[i]}
   return best}
-function scoreHand(bids,tricks,bagsBefore){const out=[];
+/* blind[s] is 1 when that seat bid nil without looking: 200 either way. A side that bids exactly 10 between them plays for 200 either way. */
+function scoreHand(bids,tricks,bagsBefore,blind){blind=blind||[0,0,0,0];const out=[];
   for(const t of[0,1]){let pts=0,bid=0,got=0,extra=0;const nil=[];
     for(const s of[t,t+2]){
-      if(bids[s]===0){if(tricks[s]===0){pts+=100;nil.push({s,ok:true})}else{pts-=100;extra+=tricks[s];nil.push({s,ok:false})}}
+      if(bids[s]===0){const v=blind[s]?200:100;if(tricks[s]===0){pts+=v;nil.push({s,ok:true,blind:!!blind[s]})}else{pts-=v;extra+=tricks[s];nil.push({s,ok:false,blind:!!blind[s]})}}
       else{bid+=bids[s];got+=tricks[s]}}
-    let bags=extra;
-    if(bid>0){if(got>=bid){pts+=bid*10;bags+=got-bid}else pts-=bid*10}
+    let bags=extra;const ten=bid===10;
+    if(bid>0){const v=ten?200:bid*10;if(got>=bid){pts+=v;bags+=got-bid}else pts-=v}
     pts+=bags;let bagTotal=bagsBefore[t]+bags,penalty=false;
     if(bagTotal>=10){pts-=100;bagTotal-=10;penalty=true}
-    out.push({pts,bid,got,bags,bagTotal,penalty,nil,made:bid===0||got>=bid})}
+    out.push({pts,bid,got,bags,bagTotal,penalty,nil,ten,made:bid===0||got>=bid})}
   return out}
-function isBoss(c,played,hand){for(let r=rv(c)+1;r<13;r++){const x=RANKS[r]+su(c);if(!played.has(x)&&!hand.includes(x))return false}return true}
+function isBoss(c,played,hand){for(let r=rv(c)+1;r<RANKS.length;r++){const x=RANKS[r]+su(c);if(INDECK.has(x)&&!played.has(x)&&!hand.includes(x))return false}return true}
 const teamBid=(g,t)=>(g.bids[t]||0)+(g.bids[t+2]||0);
 const teamTricks=(g,t)=>(g.bids[t]===0?0:g.tricks[t])+(g.bids[t+2]===0?0:g.tricks[t+2]);
 
 /* ---------- a by-the-book count of what a hand is worth ---------- */
 function bookCount(hand){const by={C:[],D:[],H:[],S:[]};for(const c of hand)by[su(c)].push(rv(c));
   const sp=by.S,n=sp.length;let v=0,high=0;
-  if(sp.includes(12)){v+=1;high++}
-  if(sp.includes(11)){v+=n>=2?1:.5;high++}
-  if(sp.includes(10)){v+=n>=3?.9:n===2?.5:.2;high++}
-  if(sp.includes(9)){v+=n>=4?.7:n===3?.3:0;if(n>=4)high++}
-  v+=Math.max(0,n-4)*.8;
+  if(sp.includes(14)){v+=1;high++}
+  if(sp.includes(13)){v+=n>=2?1:.6;high++}
+  if(sp.includes(12)){v+=n>=3?.9:n===2?.55:.25;high++}
+  if(sp.includes(11)){v+=n>=4?.7:n===3?.35:0;if(n>=4)high++}
+  if(sp.includes(10)&&n>=5){v+=.5;high++}
+  v+=Math.max(0,n-4-(sp.includes(10)&&n>=5?1:0))*.75;
   let spare=Math.max(0,n-high-(n>4?n-4:0));
   const side=["C","D","H"].map(s=>by[s]).sort((a,b)=>a.length-b.length);
   for(const a of side){const m=a.length,A=a.includes(12),K=a.includes(11),Q=a.includes(10);
@@ -437,7 +451,7 @@ function readSpot(g,seat,legal){
 
 /* ---------- replaying a saved hand ---------- */
 function replay(rec){
-  const plays=rec.plays.match(/../g)||[];if(plays.length!==52||new Set(plays).size!==52)throw Error("bad plays");
+  const plays=rec.plays.match(/../g)||[];if(plays.length!==52||new Set(plays).size!==52||!plays.every(c=>INDECK.has(c)))throw Error("bad plays");
   const who=[];let turn=(rec.d+1)%4,k=0;
   for(let t=0;t<13;t++){const tr=[];for(let i=0;i<4;i++){tr.push({s:turn,c:plays[k]});who[k++]=turn;turn=(turn+1)%4}turn=trickWinner(tr).s}
   const hands=[[],[],[],[]];plays.forEach((c,i)=>hands[who[i]].push(c));
@@ -494,7 +508,7 @@ function analyze(recs){
   const rows=[],D=[];
   for(const r of recs){let rp;try{rp=replay(r)}catch(e){continue}
     const sp=rp.D.find(d=>su(d.card)==="S");
-    rows.push({r,hand:rp.deal[0],bid:r.bids[0],got:rp.tricks[0],est:bookCount(rp.deal[0]),
+    rows.push({r,hand:rp.deal[0],blind:!!(r.bl&&r.bl[0]),bid:r.bids[0],got:rp.tricks[0],est:bookCount(rp.deal[0]),
       teamBid:(r.bids[0]||0)+(r.bids[2]||0),teamGot:(r.bids[0]===0?0:rp.tricks[0])+(r.bids[2]===0?0:rp.tricks[2]),firstSpade:sp?sp.trick:null});
     for(const d of rp.D)D.push(d)}
   const S={hands:rows.length,games:new Set(rows.map(x=>x.r.g)).size,last:rows.length?rows[rows.length-1].r.ts:0,ill:rows.reduce((a,x)=>a+(x.r.ill||0),0)};
@@ -504,7 +518,7 @@ function analyze(recs){
   const b=S.bid={n:nn.length,avgBid:mean(nn.map(x=>x.bid)),avgGot:mean(nn.map(x=>x.got)),short:mean(nn.map(x=>x.bid-x.got)),
     made:nn.filter(x=>x.got>=x.bid).length,exact:nn.filter(x=>x.got===x.bid).length,vsCount:mean(nn.map(x=>x.bid-x.est)),
     buckets:[nn.filter(x=>x.bid-x.got>=2).length,nn.filter(x=>x.bid-x.got===1).length,nn.filter(x=>x.bid===x.got).length,nn.filter(x=>x.got-x.bid===1).length,nn.filter(x=>x.got-x.bid>=2).length],
-    nilTried:nil.length,nilMade:nil.filter(x=>x.got===0).length,
+    nilTried:nil.length,nilMade:nil.filter(x=>x.got===0).length,blindTried:nil.filter(x=>x.blind).length,blindMade:nil.filter(x=>x.blind&&x.got===0).length,
     teamN:rows.filter(x=>x.teamBid>0).length,teamSet:rows.filter(x=>x.teamBid>0&&x.teamGot<x.teamBid).length,
     tempo:median(rows.map(x=>x.r.bt).filter(t=>t>=0))};
   /* leading */
@@ -566,7 +580,7 @@ function analyze(recs){
     if(T.beat>=T.under*1.4)R.push(`Tell: takes longer when holding a card that can win the book (${sec(T.beat)} against ${sec(T.under)} when they can't).`);
     else if(T.under>=T.beat*1.4)R.push(`Tell: plays fast when they can win the book and slow when they can't (${sec(T.beat)} against ${sec(T.under)}).`)}
   return S}
-if(typeof module!=="undefined")module.exports={freshDeck,fisherYates,riffle,tableShuffle,deal,legalPlays,trickWinner,scoreHand,bookCount,botBid,botPlay,readSpot,replay,analyze,generic,personal,learn,su,rv,lo,hi};
+if(typeof module!=="undefined")module.exports={DECK,INDECK,isBoss,freshDeck,fisherYates,riffle,tableShuffle,deal,legalPlays,trickWinner,scoreHand,bookCount,botBid,botPlay,readSpot,replay,analyze,generic,personal,learn,su,rv,lo,hi};
 </script>
 
 <script>
@@ -575,12 +589,14 @@ if(typeof module!=="undefined")module.exports={freshDeck,fisherYates,riffle,tabl
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const SYM={S:"♠︎",H:"♥︎",D:"♦︎",C:"♣︎"},SUITNAME={S:"spades",H:"hearts",D:"diamonds",C:"clubs"};
-const RANKNAME={T:"Ten",J:"Jack",Q:"Queen",K:"King",A:"Ace"};
-const SEAT=["You","Left","Partner","Right"],BIAS=[0,.15,.05,.1];
+const RANKNAME={T:"Ten",J:"Jack",Q:"Queen",K:"King",A:"Ace"},JOKER={X:"Little Joker",Z:"Big Joker"};
+const rankText=c=>c[0]==="T"?"10":c[0]==="X"?"Lil":c[0]==="Z"?"Big":c[0];
+const SEAT=["You","Left","Partner","Right"],BIAS=[0,.1,.05,.05];
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const sortHand=h=>h.slice().sort((a,b)=>"SHCD".indexOf(su(a))-"SHCD".indexOf(su(b))||rv(b)-rv(a));
-const cardHTML=(c,cl="",tag="button")=>`<${tag} class="card${su(c)==="H"||su(c)==="D"?" red":""}${cl?" "+cl:""}"${tag==="button"?` type="button" data-c="${c}"`:""} aria-label="${RANKNAME[c[0]]||c[0]} of ${SUITNAME[su(c)]}"><b>${c[0]==="T"?"10":c[0]}</b><i>${SYM[su(c)]}</i></${tag}>`;
+const cardHTML=(c,cl="",tag="button")=>{const jk=JOKER[c[0]];
+  return`<${tag} class="card${su(c)==="H"||su(c)==="D"?" red":""}${jk?" joker":""}${cl?" "+cl:""}"${tag==="button"?` type="button" data-c="${c}"`:""} aria-label="${jk||(RANKNAME[c[0]]||c[0])+" of "+SUITNAME[su(c)]}"><b>${rankText(c)}</b><i>${jk?(c[0]==="Z"?"★︎":"☆︎"):SYM[su(c)]}</i></${tag}>`};
 
 let G=null,H=null,epoch=0,owner=false,hostCode="",saveNote="";
 let waiting=false,t0=0,hid=false;
@@ -599,12 +615,14 @@ function cleanRec(o){try{
   if(!o||typeof o!=="object")return null;
   const n=cleanName(o.n);
   if(!/^[a-z0-9-]{1,30}$/.test(o.p)||!n||!/^[a-z0-9]{4,16}$/.test(o.g)||!int(o.h,1,400)||!int(o.d,0,3))return null;
-  if(typeof o.plays!=="string"||!/^([2-9TJQKA][CDHS]){52}$/.test(o.plays))return null;
+  if(typeof o.plays!=="string"||!/^([2-9TJQKAXZ][CDHS]){52}$/.test(o.plays))return null;
   if(!Array.isArray(o.bids)||o.bids.length!==4||!o.bids.every(x=>int(x,0,13)))return null;
   if(!Array.isArray(o.t)||o.t.length!==13)return null;
-  const r={v:1,p:o.p,n,g:o.g,h:o.h,ts:Number(o.ts)||0,tg:o.tg===250?250:500,d:o.d,bids:o.bids.slice(),plays:o.plays,
+  const r={v:2,p:o.p,n,g:o.g,h:o.h,ts:Number(o.ts)||0,tg:o.tg===250?250:500,d:o.d,bids:o.bids.slice(),plays:o.plays,
     t:o.t.map(x=>int(x,-1,600000)?x:-1),bt:int(o.bt,-1,600000)?o.bt:-1,ill:int(o.ill,0,999)?o.ill:0,
-    sh:Array.isArray(o.sh)?o.sh.slice(0,2).map(x=>int(x,0,60)?x:0):[0,0],sc:Array.isArray(o.sc)?o.sc.slice(0,4).map(x=>int(x,-9999,9999)?x:0):[0,0,0,0]};
+    sh:Array.isArray(o.sh)?o.sh.slice(0,2).map(x=>int(x,0,60)?x:0):[0,0],sc:Array.isArray(o.sc)?o.sc.slice(0,4).map(x=>int(x,-9999,9999)?x:0):[0,0,0,0],
+    bl:Array.isArray(o.bl)&&o.bl.length===4?o.bl.map(x=>x===1?1:0):[0,0,0,0]};
+  if(r.bl.some((x,i)=>x&&r.bids[i]!==0))return null;
   replay(r);return r}catch(e){return null}}
 function pushLocal(rec){const a=LS.get("spd.hands",[]);if(!a.some(x=>x&&recId(x)===recId(rec)))a.push(rec);LS.set("spd.hands",a.slice(-300))}
 function markSynced(ids){const s=LS.get("spd.synced",[]);for(const id of ids)if(!s.includes(id))s.push(id);LS.set("spd.synced",s.slice(-600))}
@@ -632,11 +650,12 @@ function show(view){for(const v of["join","table","leaders","scout"])$(v).hidden
   $("leave").hidden=view!=="table"}
 function sitDown(name,target){G={n:name,p:nameKey(name),id:Math.random().toString(36).slice(2,10).padEnd(8,"0"),tg:target,sc:[0,0],bags:[0,0],d:Math.floor(Math.random()*4),deck:null,h:0};
   LS.set("spd.last",{n:name,tg:target});epoch++;show("table");startHand()}
-function startHand(){G.h++;if(!G.deck||G.deck.length!==52)G.deck=fisherYates(freshDeck(),Math.random);
+function startHand(){G.h++;if(!G.deck||G.deck.length!==52||!G.deck.every(c=>INDECK.has(c)))G.deck=fisherYates(freshDeck(),Math.random);
   const sh=tableShuffle(G.deck,Math.random),hands=deal(sh.deck,G.d);
   H={hands,dealer:G.d,bids:[null,null,null,null],tricks:[0,0,0,0],trick:[],broken:false,played:new Set(),voids:[0,1,2,3].map(()=>new Set()),trickNo:0,
-    turn:(G.d+1)%4,phase:"bid",plays:[],t:[],bt:-1,ill:0,books:[[],[]],sh:[sh.riffles,sh.cut],scBefore:[G.sc[0],G.sc[1],G.bags[0],G.bags[1]],
+    turn:(G.d+1)%4,phase:"bid",plays:[],t:[],bt:-1,ill:0,books:[[],[]],blind:[0,0,0,0],faceDown:G.sc[1]-G.sc[0]>=100,sh:[sh.riffles,sh.cut],scBefore:[G.sc[0],G.sc[1],G.bags[0],G.bags[1]],
     msg:`${SEAT[G.d]} dealt. Bidding starts with ${SEAT[(G.d+1)%4].toLowerCase()}.`};
+  if(H.faceDown)H.msg+=" Your cards stay face down until your turn.";
   saveNote="";step()}
 function awaitHuman(){waiting=true;t0=performance.now();hid=document.hidden}
 function took(){waiting=false;return hid?-1:Math.min(600000,Math.round(performance.now()-t0))}
@@ -644,8 +663,11 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&waiting)hi
 function step(){
   if(H.phase==="bid"){
     if(H.bids.every(x=>x!==null)){H.phase="play";H.turn=(H.dealer+1)%4;say(H.turn===0?"Your lead.":`${SEAT[H.turn]} leads.`);return step()}
-    if(H.turn===0){awaitHuman();say("Your bid.");render()}
-    else{render();later(()=>{const s=H.turn,b=botBid(H,s,BIAS[s]);H.bids[s]=b;say(`${SEAT[s]} bids ${b===0?"nil":b}.`);H.turn=(s+1)%4;step()},720)}
+    if(H.turn===0){awaitHuman();say(H.faceDown?"Your bid. Go blind, or look first?":"Your bid.");render()}
+    else{render();later(()=>{const s=H.turn,gap=G.sc[1-(s&1)]-G.sc[s&1];let b;
+      /* a house player only goes blind when its side is down 200 or more, and then only now and again */
+      if(gap>=200&&H.bids[(s+2)%4]!==0&&Math.random()<.08){b=0;H.blind[s]=1}else b=botBid(H,s,BIAS[s]);
+      H.bids[s]=b;say(`${SEAT[s]} bids ${H.blind[s]?"blind nil":b===0?"nil":b}.`);H.turn=(s+1)%4;step()},720)}
     return}
   if(H.trick.length===4){render();return later(closeTrick,1100)}
   if(H.turn===0){awaitHuman();render()}
@@ -658,9 +680,9 @@ function play(seat,c){const hand=H.hands[seat],led=H.trick.length?su(H.trick[0].
 function closeTrick(){const w=trickWinner(H.trick);H.tricks[w.s]++;H.books[w.s&1].push(H.trick.map(p=>p.c));
   H.trick=[];H.trickNo++;H.turn=w.s;say(w.s===0?"Your book. Your lead.":`${SEAT[w.s]} takes the book.`);
   if(H.trickNo===13)return endHand();step()}
-function endHand(){H.phase="done";const res=scoreHand(H.bids,H.tricks,G.bags);
+function endHand(){H.phase="done";const res=scoreHand(H.bids,H.tricks,G.bags,H.blind);
   for(const t of[0,1]){G.sc[t]+=res[t].pts;G.bags[t]=res[t].bagTotal}
-  saveRec({v:1,p:G.p,n:G.n,g:G.id,h:G.h,ts:Date.now(),tg:G.tg,d:H.dealer,bids:H.bids.slice(),plays:H.plays.join(""),t:H.t.slice(),bt:H.bt,ill:H.ill,sh:H.sh,sc:H.scBefore});
+  saveRec({v:2,p:G.p,n:G.n,g:G.id,h:G.h,ts:Date.now(),tg:G.tg,d:H.dealer,bids:H.bids.slice(),plays:H.plays.join(""),t:H.t.slice(),bt:H.bt,ill:H.ill,sh:H.sh,sc:H.scBefore,bl:H.blind.slice()});
   const top=Math.random()<.5?0:1;G.deck=H.books[top].flat().concat(H.books[1-top].flat());
   H.res=res;G.d=(G.d+1)%4;H.over=(G.sc[0]>=G.tg||G.sc[1]>=G.tg)&&G.sc[0]!==G.sc[1];
   if(H.over)LS.del("spd.game");else LS.set("spd.game",G);
@@ -669,7 +691,7 @@ function endHand(){H.phase="done";const res=scoreHand(H.bids,H.tricks,G.bags);
 /* ---------- drawing the table ---------- */
 const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`,pts=n=>n<0?"\u2212"+Math.abs(n):String(n);
 function seatLine(s){const b=H.bids[s];if(b===null)return H.phase==="bid"&&H.turn===s?"Bidding":"";
-  return(b===0?"Nil":"Bid "+b)+(H.phase==="bid"?"":" · Books "+H.tricks[s])}
+  return(b===0?(H.blind[s]?"Blind nil":"Nil"):"Bid "+b)+(H.phase==="bid"?"":" · Books "+H.tricks[s])}
 function renderStrip(){if(!G||!H)return;
   $("strip").innerHTML=`<div class="tot"><span>We</span><b>${pts(G.sc[0])}</b><small>${plural(G.bags[0],"bag")}</small></div>
     <div class="tot"><span>They</span><b>${pts(G.sc[1])}</b><small>${plural(G.bags[1],"bag")}</small></div>
@@ -683,13 +705,15 @@ function render(){if(!G||!H)return;renderStrip();
   const mine=H.phase==="play"&&H.turn===0&&H.trick.length<4;
   $("you").innerHTML=`<span class="nm">${esc(G.n)}${H.dealer===0?dl:""}</span><span class="st">${seatLine(0)||"&nbsp;"}</span>${mine?'<span class="go">Your play</span>':""}`;
   const bp=$("bidpad"),bidding=H.phase==="bid"&&H.turn===0;bp.hidden=!bidding;
-  if(bidding){let h='<p>Your bid</p><div class="bidgrid"><button type="button" class="nil" data-b="0">Nil</button>';for(let i=1;i<=13;i++)h+=`<button type="button" data-b="${i}">${i}</button>`;bp.innerHTML=h+"</div>"}
+  if(bidding&&H.faceDown)bp.innerHTML='<p>Your side is down 100 or more</p><div class="blindrow"><button type="button" class="primary" id="blindYes">Bid blind nil for 200</button><button type="button" class="secondary" id="blindLook">Look at my cards</button></div>';
+  else if(bidding){let h='<p>Your bid</p><div class="bidgrid"><button type="button" class="nil" data-b="0">Nil</button>';for(let i=1;i<=13;i++)h+=`<button type="button" data-b="${i}">${i}</button>`;bp.innerHTML=h+"</div>"}
   const legal=mine?legalPlays(H.hands[0],H.trick.length?su(H.trick[0].c):null,H.broken):null;
-  $("hand").innerHTML=H.phase==="done"?"":sortHand(H.hands[0]).map(c=>cardHTML(c,legal&&!legal.includes(c)?"dim":"")).join("")}
+  $("hand").innerHTML=H.phase==="done"?"":H.faceDown?Array(13).fill('<div class="card back" role="img" aria-label="Face-down card"></div>').join(""):sortHand(H.hands[0]).map(c=>cardHTML(c,legal&&!legal.includes(c)?"dim":"")).join("")}
 function sheetHTML(){const r=H.res,sg=n=>(n>0?"+":n<0?"−":"")+Math.abs(n),row=(l,a,b,cl="")=>`<tr${cl?` class="${cl}"`:""}><th scope="row">${l}</th><td>${a}</td><td>${b}</td></tr>`;
   let notes="";
-  for(const t of[0,1]){for(const n of r[t].nil)notes+=`<li>${n.s===0?"Your":SEAT[n.s]+"'s"} nil ${n.ok?"made: +100":"broken: −100"}</li>`;
-    if(r[t].bid>0&&!r[t].made)notes+=`<li>${t?"They":"We"} got set: bid ${r[t].bid}, took ${r[t].got}</li>`;
+  for(const t of[0,1]){for(const n of r[t].nil){const v=n.blind?200:100;notes+=`<li>${n.s===0?"Your":SEAT[n.s]+"'s"} ${n.blind?"blind nil":"nil"} ${n.ok?"made: +"+v:"broken: −"+v}</li>`}
+    if(r[t].ten)notes+=`<li>${t?"They":"We"} bid 10 for 200 and ${r[t].made?"made it: +200":"missed: −200"}</li>`;
+    else if(r[t].bid>0&&!r[t].made)notes+=`<li>${t?"They":"We"} got set: bid ${r[t].bid}, took ${r[t].got}</li>`;
     if(r[t].penalty)notes+=`<li>${t?"They":"We"} hit ten bags: −100</li>`}
   const title=H.over?(G.sc[0]>G.sc[1]?"You and your partner take the game.":"They take the game."):`Hand ${G.h}`;
   const tied=!H.over&&G.sc[0]===G.sc[1]&&G.sc[0]>=G.tg?"<p class=\"dim\">Tied past the target. One more hand settles it.</p>":"";
@@ -708,7 +732,10 @@ $("hand").addEventListener("click",e=>{const el=e.target.closest(".card");if(!el
   if(!legal.includes(c)){H.ill++;el.classList.remove("shake");void el.offsetWidth;el.classList.add("shake");
     const m=led?`You have to follow ${SUITNAME[led]}.`:"Spades aren't broken yet.";say(m);const p=$("felt").querySelector(".msg");if(p)p.textContent=m;return}
   H.t.push(took());play(0,c)});
-$("bidpad").addEventListener("click",e=>{const el=e.target.closest("[data-b]");if(!el||!H||H.phase!=="bid"||H.turn!==0||!waiting)return;
+$("bidpad").addEventListener("click",e=>{if(!H||H.phase!=="bid"||H.turn!==0||!waiting)return;
+  if(e.target.id==="blindLook"){H.faceDown=false;say("Your bid.");render();return}
+  if(e.target.id==="blindYes"){H.bt=took();H.faceDown=false;H.blind[0]=1;H.bids[0]=0;say("You bid blind nil.");H.turn=1;step();return}
+  const el=e.target.closest("[data-b]");if(!el||H.faceDown)return;
   const b=+el.dataset.b;H.bt=took();H.bids[0]=b;say(`You bid ${b===0?"nil":b}.`);H.turn=1;step()});
 $("felt").addEventListener("click",e=>{const id=e.target.id;
   if(id==="nextHand"){epoch++;startHand()}
@@ -724,7 +751,7 @@ $("sitForm").addEventListener("submit",e=>{e.preventDefault();
   sitDown((first.charAt(0).toUpperCase()+first.slice(1)).slice(0,16)+(ini&&/\p{L}/u.test(ini)?" "+ini+".":""),$("t250").checked?250:500)});
 $("resume").addEventListener("click",()=>{const g=LS.get("spd.game",null);if(!g||!cleanName(g.n))return;
   G={n:cleanName(g.n),p:nameKey(cleanName(g.n)),id:/^[a-z0-9]{4,16}$/.test(g.id)?g.id:"resumed0",tg:g.tg===250?250:500,sc:[+g.sc[0]||0,+g.sc[1]||0],bags:[+g.bags[0]||0,+g.bags[1]||0],
-    d:int(g.d,0,3)?g.d:0,deck:Array.isArray(g.deck)&&g.deck.length===52&&new Set(g.deck).size===52&&g.deck.every(c=>/^[2-9TJQKA][CDHS]$/.test(c))?g.deck:null,h:int(g.h,0,400)?g.h:0};
+    d:int(g.d,0,3)?g.d:0,deck:Array.isArray(g.deck)&&g.deck.length===52&&new Set(g.deck).size===52&&g.deck.every(c=>INDECK.has(c))?g.deck:null,h:int(g.h,0,400)?g.h:0};
   epoch++;show("table");startHand()});
 function refreshJoin(){const g=LS.get("spd.game",null),b=$("resume");
   if(g&&cleanName(g.n)&&Array.isArray(g.sc)){b.hidden=false;b.textContent=`Pick up ${cleanName(g.n)}'s game: we ${pts(+g.sc[0]||0)}, they ${pts(+g.sc[1]||0)}`}else b.hidden=true;
@@ -776,7 +803,7 @@ function reportHTML(name,S){
   const read=S.read.length?`<ul class="read">${S.read.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:'<p class="dim">Not enough hands yet for a read. The lines here fill in once each habit has been seen five or more times.</p>';
   const leadRows=Object.keys(MOVE.lead).filter(k=>L.cls[k]).sort((x,y)=>L.cls[y]-L.cls[x]).map(k=>bar(MOVE.lead[k].replace(/^leads /,""),L.cls[k],L.n)).join("");
   const hab=S.habits.length?`<div class="tscroll"><table class="hab"><thead><tr><th>The spot</th><th>What ${esc(name)} does most</th><th>How often</th></tr></thead><tbody>${S.habits.map(h=>`<tr><td>${esc(h.spot)}</td><td>${esc(h.move)}</td><td>${h.k} of ${h.n}</td></tr>`).join("")}</tbody></table></div>`:'<p class="dim">Each spot shows up here once it has come up three times.</p>';
-  const suits=h=>["S","H","C","D"].map(s=>{const c=h.filter(x=>su(x)===s).sort((x,y)=>rv(y)-rv(x)).map(x=>x[0]==="T"?"10":x[0]).join(" ");return c?`<span${s==="H"||s==="D"?' class="r"':""}>${SYM[s]} ${c}</span>`:""}).filter(Boolean).join(" &nbsp;");
+  const suits=h=>["S","H","C","D"].map(s=>{const c=h.filter(x=>su(x)===s).sort((x,y)=>rv(y)-rv(x)).map(rankText).join(" ");return c?`<span${s==="H"||s==="D"?' class="r"':""}>${SYM[s]} ${c}</span>`:""}).filter(Boolean).join(" &nbsp;");
   return`<div class="rep">
   <div class="rephead"><h2>${esc(name)}</h2><span>${plural(S.hands,"hand")} over ${plural(S.games,"game")} · last played ${esc(new Date(S.last).toLocaleDateString())}</span></div>
   <div class="sheet"><h3>The read</h3>${thin}${read}</div>
@@ -784,7 +811,7 @@ function reportHTML(name,S){
     <div class="nums">${num(pct(P.meCls,P.n),"move called right, knowing them")}${num(pct(P.genCls,P.n),"same calls, generic player")}${num(pct(P.meCard,P.n),"exact card called right")}${num(pct(P.lateCls,P.lateN),"move called right, later half")}</div>
     <p class="dim">Scored over ${plural(P.n,"decision")} where they had a choice. Each call is made before the play is added to what the book knows, so these are real predictions and not hindsight.</p>${hab}</div>
   <div class="sheet"><h3>Bidding</h3>
-    <div class="nums">${num(f1(b.avgBid),"average bid")}${num(f1(b.avgGot),"books taken")}${num(pct(b.made,b.n),"made own bid")}${num(sg(b.vsCount),"bid against a by-the-book count")}${num(sec(b.tempo),"time to bid")}${num(b.nilTried?`${b.nilMade} of ${b.nilTried}`:"none","nils made")}</div>
+    <div class="nums">${num(f1(b.avgBid),"average bid")}${num(f1(b.avgGot),"books taken")}${num(pct(b.made,b.n),"made own bid")}${num(sg(b.vsCount),"bid against a by-the-book count")}${num(sec(b.tempo),"time to bid")}${num(b.nilTried?`${b.nilMade} of ${b.nilTried}`:"none","nils made")}${b.blindTried?num(`${b.blindMade} of ${b.blindTried}`,"blind nils made"):""}</div>
     <div class="bars">${bar("Two or more short",b.buckets[0],b.n)}${bar("One short",b.buckets[1],b.n)}${bar("Took exactly the bid",b.buckets[2],b.n)}${bar("One extra",b.buckets[3],b.n)}${bar("Two or more extra",b.buckets[4],b.n)}</div>
     <p class="dim">Their side got set ${b.teamSet} of ${b.teamN} hands. The by-the-book count is a rule-of-thumb estimate of what the hand was worth, so a plus means they bid above it.</p></div>
   <div class="sheet"><h3>On lead</h3>${L.n?`<div class="bars">${leadRows}</div>`:'<p class="dim">No leads with a choice yet.</p>'}
