@@ -1,7 +1,7 @@
 let READY = false;
 const W = {
-  BUILD: "2026-11-28a",
-  RANKS: "23456789TJQKA",
+  BUILD: "2026-11-29a",
+  RANKS: "23456789TJQKAXZ",
   CAP: 20000,
   HEAD: {
     "content-type": "application/json; charset=utf-8",
@@ -60,7 +60,7 @@ const W = {
     }
     return best;
   },
-  score(bids, tricks, bagsBefore) {
+  score(bids, tricks, bagsBefore, blind) {
     const out = [];
     for (const t of [0, 1]) {
       let pts = 0;
@@ -69,10 +69,11 @@ const W = {
       let extra = 0;
       for (const s of [t, t + 2]) {
         if (bids[s] === 0) {
+          const nilValue = blind[s] === 1 ? 200 : 100;
           if (tricks[s] === 0) {
-            pts += 100;
+            pts += nilValue;
           } else {
-            pts -= 100;
+            pts -= nilValue;
             extra += tricks[s];
           }
         } else {
@@ -82,11 +83,12 @@ const W = {
       }
       let bags = extra;
       if (bid > 0) {
+        const bidValue = bid === 10 ? 200 : bid * 10;
         if (got >= bid) {
-          pts += bid * 10;
+          pts += bidValue;
           bags += got - bid;
         } else {
-          pts -= bid * 10;
+          pts -= bidValue;
         }
       }
       pts += bags;
@@ -113,7 +115,7 @@ const W = {
     if (!W.int(o.h, 1, 400) || !W.int(o.d, 0, 3)) {
       return null;
     }
-    if (typeof o.plays !== "string" || !/^([2-9TJQKA][CDHS]){52}$/.test(o.plays)) {
+    if (typeof o.plays !== "string" || !/^(?:[2-9TJQKA][CS]|[3-9TJQKA][DH]|[XZ]S){52}$/.test(o.plays)) {
       return null;
     }
     if (!Array.isArray(o.bids) || o.bids.length !== 4 || !o.bids.every((x) => W.int(x, 0, 13))) {
@@ -128,9 +130,16 @@ const W = {
     if (!W.int(o.sc[2], 0, 9) || !W.int(o.sc[3], 0, 9)) {
       return null;
     }
+    const bl = Array.isArray(o.bl) && o.bl.length === 4 ? o.bl.map((x) => (x === 1 ? 1 : 0)) : [0, 0, 0, 0];
+    for (let s = 0; s < 4; s += 1) {
+      const behind = s % 2 === 0 ? o.sc[1] - o.sc[0] : o.sc[0] - o.sc[1];
+      if (bl[s] === 1 && (o.bids[s] !== 0 || behind < 100)) {
+        return null;
+      }
+    }
     const sh = Array.isArray(o.sh) ? o.sh.slice(0, 2).map((x) => (W.int(x, 0, 60) ? x : 0)) : [0, 0];
     return {
-      v: 1,
+      v: 2,
       p: o.p,
       n,
       g: o.g,
@@ -145,6 +154,7 @@ const W = {
       ill: W.int(o.ill, 0, 999) ? o.ill : 0,
       sh,
       sc: o.sc.slice(),
+      bl,
     };
   },
   replay(rec) {
@@ -202,7 +212,7 @@ const W = {
   derive(rec, tricks) {
     const bid = rec.bids[0];
     const got = tricks[0];
-    const res = W.score(rec.bids, tricks, [rec.sc[2], rec.sc[3]]);
+    const res = W.score(rec.bids, tricks, [rec.sc[2], rec.sc[3]], rec.bl);
     const us = rec.sc[0] + res[0].pts;
     const them = rec.sc[1] + res[1].pts;
     const over = (us >= rec.tg || them >= rec.tg) && us !== them;
